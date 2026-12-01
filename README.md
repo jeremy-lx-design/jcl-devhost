@@ -1,0 +1,33 @@
+# jcl-devhost
+
+Manage jcl-devrpc devices from a computer.
+
+Device sessions over BLE (framing, info / auth / adopt handshake) or MQTT (signed requests), the system identity (id + key, created on first run, importable) with its shared network settings, and per-user config paths.
+
+Part of the jcl libraries (category: Desktop). Used by [ble-tracking](https://github.com/jeremy-lx-design/ble-tracking).
+
+## API
+
+- `jcl_node.h`
+- `jcl_system.h`
+- `jcl_paths.h`
+
+## Dependencies
+
+- [jcl-blelink](https://github.com/jeremy-lx-design/jcl-blelink), [jcl-mqtt](https://github.com/jeremy-lx-design/jcl-mqtt), [jcl-devrpc](https://github.com/jeremy-lx-design/jcl-devrpc)
+- cJSON; bcrypt (Windows)
+
+jcl libraries don't include their dependencies as submodules: the project
+using them adds every jcl library it needs, once, side by side.
+
+## Use
+
+```
+git submodule add https://github.com/jeremy-lx-design/jcl-devhost libs/jcl-devhost
+```
+
+CMake (desktop): `add_subdirectory(libs/jcl-devhost)` after its dependencies, then link `jcl_devhost`.
+
+## License
+
+MIT, see LICENSE.
