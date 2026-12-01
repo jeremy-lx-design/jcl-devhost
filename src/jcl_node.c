@@ -10,30 +10,28 @@
 
 static const char *s_svc = "", *s_rx = "", *s_tx = "";
 
-void jcl_node_set_service(const char *svc_uuid, const char *rx_uuid, const char *tx_uuid)
-{
+void               jcl_node_set_service(const char *svc_uuid, const char *rx_uuid, const char *tx_uuid) {
     s_svc = svc_uuid;
-    s_rx = rx_uuid;
-    s_tx = tx_uuid;
+    s_rx  = rx_uuid;
+    s_tx  = tx_uuid;
 }
 
 #define RPC_TIMEOUT_S 20.0
 
 struct jcl_node_req {
-    int         id;
-    char        method[24];
+    int             id;
+    char            method[24];
     jcl_node_cb     cb;
-    void       *user;
-    double      deadline;   /* 0 until the clock is known (set on first tick) */
+    void           *user;
+    double          deadline; /* 0 until the clock is known (set on first tick) */
     jcl_node_req_t *next;
 };
 
 static double s_now;
 
-static void on_info_cb_fwd(void *user, const cJSON *res, const cJSON *err);
+static void   on_info_cb_fwd(void *user, const cJSON *res, const cJSON *err);
 
-const char *jcl_node_state_name(jcl_node_state_t s)
-{
+const char   *jcl_node_state_name(jcl_node_state_t s) {
     switch (s) {
     case JCL_NODE_IDLE:       return "idle";
     case JCL_NODE_CONNECTING: return "connecting";
@@ -46,8 +44,7 @@ const char *jcl_node_state_name(jcl_node_state_t s)
     return "?";
 }
 
-static void set_status(jcl_node_t *n, jcl_node_state_t st, const char *fmt, ...)
-{
+static void set_status(jcl_node_t *n, jcl_node_state_t st, const char *fmt, ...) {
     n->state = st;
     va_list ap;
     va_start(ap, fmt);
@@ -55,13 +52,12 @@ static void set_status(jcl_node_t *n, jcl_node_state_t st, const char *fmt, ...)
     va_end(ap);
 }
 
-static void fail_all(jcl_node_t *n, const char *why)
-{
+static void fail_all(jcl_node_t *n, const char *why) {
     cJSON *err = cJSON_CreateObject();
     cJSON_AddNumberToObject(err, "code", -1);
     cJSON_AddStringToObject(err, "msg", why);
     jcl_node_req_t *r = n->pending;
-    n->pending = NULL;
+    n->pending        = NULL;
     while (r) {
         jcl_node_req_t *next = r->next;
         if (r->cb) {
@@ -73,15 +69,14 @@ static void fail_all(jcl_node_t *n, const char *why)
     cJSON_Delete(err);
 }
 
-void jcl_node_open(jcl_node_t *n, blelink_t *ble, const jcl_system_t *sys, uint64_t addr, const char *name)
-{
+void jcl_node_open(jcl_node_t *n, blelink_t *ble, const jcl_system_t *sys, uint64_t addr, const char *name) {
     jcl_node_close(n);
     memset(n, 0, sizeof(*n));
-    n->ble = ble;
-    n->sys = sys;
-    n->addr = addr;
+    n->ble     = ble;
+    n->sys     = sys;
+    n->addr    = addr;
     n->next_id = 1;
-    n->mtu = 23;
+    n->mtu     = 23;
     snprintf(n->name, sizeof(n->name), "%s", name ? name : "");
     n->conn = blelink_connect(ble, addr, s_svc, s_rx, s_tx);
     if (n->conn <= 0) {
@@ -92,14 +87,13 @@ void jcl_node_open(jcl_node_t *n, blelink_t *ble, const jcl_system_t *sys, uint6
 }
 
 void jcl_node_open_remote(jcl_node_t *n, jcl_mqtt_t *mq, const jcl_system_t *sys, const char *prefix,
-                      const char *node_id, const char *name)
-{
+                          const char *node_id, const char *name) {
     jcl_node_close(n);
     memset(n, 0, sizeof(*n));
-    n->sys = sys;
-    n->remote = true;
-    n->mq = mq;
-    n->conn = -1;
+    n->sys     = sys;
+    n->remote  = true;
+    n->mq      = mq;
+    n->conn    = -1;
     /* ids are echoed on a shared topic: start somewhere unlikely to collide */
     n->next_id = 1000 + (int)(jcl_epoch_ms() % 900000);
     snprintf(n->node_id, sizeof(n->node_id), "%s", node_id);
@@ -118,8 +112,7 @@ void jcl_node_open_remote(jcl_node_t *n, jcl_mqtt_t *mq, const jcl_system_t *sys
     jcl_node_call(n, "info", NULL, on_info_cb_fwd, n);
 }
 
-void jcl_node_close(jcl_node_t *n)
-{
+void jcl_node_close(jcl_node_t *n) {
     if (n->conn > 0 && n->ble) {
         blelink_disconnect(n->ble, n->conn);
     }
@@ -128,7 +121,7 @@ void jcl_node_close(jcl_node_t *n)
     cJSON_Delete(n->info);
     cJSON_Delete(n->config);
     cJSON_Delete(n->stats);
-    blelink_t *ble = n->ble;
+    blelink_t          *ble = n->ble;
     const jcl_system_t *sys = n->sys;
     memset(n, 0, sizeof(*n));
     n->ble = ble;
@@ -137,19 +130,18 @@ void jcl_node_close(jcl_node_t *n)
 
 /* ---- RPC ---- */
 
-static void send_frames(jcl_node_t *n, const char *msg, size_t len)
-{
-    size_t chunk = JCL_RPC_FRAME_SIZE(n->mtu >= 23 ? n->mtu : 23) - 1;
+static void send_frames(jcl_node_t *n, const char *msg, size_t len) {
+    size_t  chunk = JCL_RPC_FRAME_SIZE(n->mtu >= 23 ? n->mtu : 23) - 1;
     uint8_t frame[BLELINK_DATA_MAX];
     if (chunk > sizeof(frame) - 1) {
         chunk = sizeof(frame) - 1;
     }
-    size_t off = 0;
+    size_t  off = 0;
     uint8_t seq = 0;
     do {
-        size_t take = len - off < chunk ? len - off : chunk;
-        bool final = off + take >= len;
-        frame[0] = (uint8_t)((seq & JCL_RPC_FRAME_SEQ_MASK) | (final ? JCL_RPC_FRAME_FINAL : 0));
+        size_t take  = len - off < chunk ? len - off : chunk;
+        bool   final = off + take >= len;
+        frame[0]     = (uint8_t)((seq & JCL_RPC_FRAME_SEQ_MASK) | (final ? JCL_RPC_FRAME_FINAL : 0));
         memcpy(frame + 1, msg + off, take);
         blelink_write(n->ble, n->conn, frame, take + 1);
         off += take;
@@ -157,23 +149,22 @@ static void send_frames(jcl_node_t *n, const char *msg, size_t len)
     } while (off < len);
 }
 
-int jcl_node_call(jcl_node_t *n, const char *method, cJSON *params, jcl_node_cb cb, void *user)
-{
+int jcl_node_call(jcl_node_t *n, const char *method, cJSON *params, jcl_node_cb cb, void *user) {
     if (n->remote) {
         if (n->state == JCL_NODE_FAILED || n->state == JCL_NODE_IDLE || !jcl_mqtt_connected(n->mq)) {
             cJSON_Delete(params);
             return -1;
         }
-        int id = n->next_id++;
-        char *env = jcl_rpc_envelope(n->sys->key, JCL_SYSTEM_KEY_LEN, id, method, params, &n->last_ts);
-        jcl_node_req_t *r = calloc(1, sizeof(*r));
-        r->id = id;
+        int             id  = n->next_id++;
+        char           *env = jcl_rpc_envelope(n->sys->key, JCL_SYSTEM_KEY_LEN, id, method, params, &n->last_ts);
+        jcl_node_req_t *r   = calloc(1, sizeof(*r));
+        r->id               = id;
         snprintf(r->method, sizeof(r->method), "%s", method);
-        r->cb = cb;
-        r->user = user;
+        r->cb       = cb;
+        r->user     = user;
         r->deadline = s_now + RPC_TIMEOUT_S;
-        r->next = n->pending;
-        n->pending = r;
+        r->next     = n->pending;
+        n->pending  = r;
         jcl_mqtt_publish(n->mq, n->topic_cmd, env, strlen(env), false);
         cJSON_free(env);
         return id;
@@ -183,7 +174,7 @@ int jcl_node_call(jcl_node_t *n, const char *method, cJSON *params, jcl_node_cb 
         return -1;
     }
     cJSON *req = cJSON_CreateObject();
-    int id = n->next_id++;
+    int    id  = n->next_id++;
     cJSON_AddNumberToObject(req, "id", id);
     cJSON_AddStringToObject(req, "m", method);
     cJSON_AddItemToObject(req, "p", params ? params : cJSON_CreateObject());
@@ -199,21 +190,20 @@ int jcl_node_call(jcl_node_t *n, const char *method, cJSON *params, jcl_node_cb 
     }
 
     jcl_node_req_t *r = calloc(1, sizeof(*r));
-    r->id = id;
+    r->id             = id;
     snprintf(r->method, sizeof(r->method), "%s", method);
-    r->cb = cb;
-    r->user = user;
+    r->cb       = cb;
+    r->user     = user;
     r->deadline = s_now + RPC_TIMEOUT_S;
-    r->next = n->pending;
-    n->pending = r;
+    r->next     = n->pending;
+    n->pending  = r;
 
     send_frames(n, txt, len);
     cJSON_free(txt);
     return id;
 }
 
-static void on_message(jcl_node_t *n, const char *txt)
-{
+static void on_message(jcl_node_t *n, const char *txt) {
     cJSON *msg = cJSON_Parse(txt);
     if (!msg) {
         return;
@@ -226,9 +216,9 @@ static void on_message(jcl_node_t *n, const char *txt)
         }
         if (*pp) {
             jcl_node_req_t *r = *pp;
-            *pp = r->next;
-            const cJSON *res = cJSON_GetObjectItemCaseSensitive(msg, "r");
-            const cJSON *err = cJSON_GetObjectItemCaseSensitive(msg, "e");
+            *pp               = r->next;
+            const cJSON *res  = cJSON_GetObjectItemCaseSensitive(msg, "r");
+            const cJSON *err  = cJSON_GetObjectItemCaseSensitive(msg, "e");
             if (r->cb) {
                 r->cb(r->user, err ? NULL : res, err);
             }
@@ -238,8 +228,7 @@ static void on_message(jcl_node_t *n, const char *txt)
     cJSON_Delete(msg);
 }
 
-static void on_notify(jcl_node_t *n, const uint8_t *data, size_t len)
-{
+static void on_notify(jcl_node_t *n, const uint8_t *data, size_t len) {
     if (len < 1) {
         return;
     }
@@ -253,7 +242,7 @@ static void on_notify(jcl_node_t *n, const uint8_t *data, size_t len)
     } else {
         if (n->rx_cap < n->rx_len + len + 1) {
             n->rx_cap = JCL_RPC_MAX_RESP + 2;
-            n->rx = realloc(n->rx, n->rx_cap);
+            n->rx     = realloc(n->rx, n->rx_cap);
         }
         memcpy(n->rx + n->rx_len, data + 1, len - 1);
         n->rx_len += len - 1;
@@ -269,33 +258,26 @@ static void on_notify(jcl_node_t *n, const uint8_t *data, size_t len)
 
 /* ---- handshake ---- */
 
-static void store(cJSON **slot, const cJSON *v)
-{
+static void store(cJSON **slot, const cJSON *v) {
     cJSON_Delete(*slot);
     *slot = v ? cJSON_Duplicate(v, 1) : NULL;
 }
 
-static void on_config(void *user, const cJSON *res, const cJSON *err)
-{
+static void on_config(void *user, const cJSON *res, const cJSON *err) {
     jcl_node_t *n = user;
     if (res) {
         store(&n->config, res);
     }
 }
 
-void jcl_node_refresh_config(jcl_node_t *n)
-{
-    jcl_node_call(n, "config.get", NULL, on_config, n);
-}
+void        jcl_node_refresh_config(jcl_node_t *n) { jcl_node_call(n, "config.get", NULL, on_config, n); }
 
-static void become_ready(jcl_node_t *n)
-{
+static void become_ready(jcl_node_t *n) {
     set_status(n, JCL_NODE_READY, "ready");
     jcl_node_refresh_config(n);
 }
 
-static void on_auth(void *user, const cJSON *res, const cJSON *err)
-{
+static void on_auth(void *user, const cJSON *res, const cJSON *err) {
     jcl_node_t *n = user;
     if (res) {
         become_ready(n);
@@ -306,8 +288,7 @@ static void on_auth(void *user, const cJSON *res, const cJSON *err)
     }
 }
 
-static bool hex_decode(const char *s, uint8_t *out, size_t n)
-{
+static bool hex_decode(const char *s, uint8_t *out, size_t n) {
     if (!s || strlen(s) != 2 * n) {
         return false;
     }
@@ -321,8 +302,7 @@ static bool hex_decode(const char *s, uint8_t *out, size_t n)
     return true;
 }
 
-static void on_info(void *user, const cJSON *res, const cJSON *err)
-{
+static void on_info(void *user, const cJSON *res, const cJSON *err) {
     jcl_node_t *n = user;
     if (!res) {
         set_status(n, JCL_NODE_FAILED, "info failed");
@@ -330,9 +310,9 @@ static void on_info(void *user, const cJSON *res, const cJSON *err)
     }
     store(&n->info, res);
     const cJSON *adopted = cJSON_GetObjectItemCaseSensitive(res, "adopted");
-    const cJSON *sid = cJSON_GetObjectItemCaseSensitive(res, "system_id");
-    const cJSON *nonce = cJSON_GetObjectItemCaseSensitive(res, "nonce");
-    const cJSON *name = cJSON_GetObjectItemCaseSensitive(res, "name");
+    const cJSON *sid     = cJSON_GetObjectItemCaseSensitive(res, "system_id");
+    const cJSON *nonce   = cJSON_GetObjectItemCaseSensitive(res, "nonce");
+    const cJSON *name    = cJSON_GetObjectItemCaseSensitive(res, "name");
     if (cJSON_IsString(name)) {
         snprintf(n->name, sizeof(n->name), "%s", name->valuestring);
     }
@@ -366,8 +346,7 @@ static void on_info(void *user, const cJSON *res, const cJSON *err)
     jcl_node_call(n, "auth", p, on_auth, n);
 }
 
-static void on_adopt_net(void *user, const cJSON *res, const cJSON *err)
-{
+static void on_adopt_net(void *user, const cJSON *res, const cJSON *err) {
     jcl_node_t *n = user;
     if (res && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(res, "reboot"))) {
         n->rebooting = true;
@@ -377,8 +356,7 @@ static void on_adopt_net(void *user, const cJSON *res, const cJSON *err)
     }
 }
 
-static void on_adopt(void *user, const cJSON *res, const cJSON *err)
-{
+static void on_adopt(void *user, const cJSON *res, const cJSON *err) {
     jcl_node_t *n = user;
     if (res && jcl_system_net_ready(n->sys)) {
         /* new nodes join the system network straight away */
@@ -392,8 +370,7 @@ static void on_adopt(void *user, const cJSON *res, const cJSON *err)
     }
 }
 
-void jcl_node_adopt(jcl_node_t *n)
-{
+void jcl_node_adopt(jcl_node_t *n) {
     if (n->state != JCL_NODE_UNADOPTED) {
         return;
     }
@@ -408,8 +385,7 @@ void jcl_node_adopt(jcl_node_t *n)
 
 /* ---- events ---- */
 
-bool jcl_node_handle_rsp(jcl_node_t *n, const char *node_id, const char *json)
-{
+bool jcl_node_handle_rsp(jcl_node_t *n, const char *node_id, const char *json) {
     if (!n->remote || strcmp(n->node_id, node_id) != 0) {
         return false;
     }
@@ -417,13 +393,9 @@ bool jcl_node_handle_rsp(jcl_node_t *n, const char *node_id, const char *json)
     return true;
 }
 
-static void on_info_cb_fwd(void *user, const cJSON *res, const cJSON *err)
-{
-    on_info(user, res, err);
-}
+static void on_info_cb_fwd(void *user, const cJSON *res, const cJSON *err) { on_info(user, res, err); }
 
-bool jcl_node_handle_event(jcl_node_t *n, const blelink_event_t *ev)
-{
+bool        jcl_node_handle_event(jcl_node_t *n, const blelink_event_t *ev) {
     if (n->remote) {
         return false;
     }
@@ -436,9 +408,7 @@ bool jcl_node_handle_event(jcl_node_t *n, const blelink_event_t *ev)
         set_status(n, JCL_NODE_HANDSHAKE, "connected, handshake...");
         jcl_node_call(n, "info", NULL, on_info, n);
         break;
-    case BLELINK_EV_MTU:
-        n->mtu = ev->mtu;
-        break;
+    case BLELINK_EV_MTU: n->mtu = ev->mtu; break;
     case BLELINK_EV_CONNECT_FAILED:
         n->conn = 0;
         fail_all(n, "connect failed");
@@ -449,21 +419,15 @@ bool jcl_node_handle_event(jcl_node_t *n, const blelink_event_t *ev)
         fail_all(n, "disconnected");
         set_status(n, JCL_NODE_FAILED, n->rebooting ? "node rebooting" : "disconnected");
         break;
-    case BLELINK_EV_NOTIFY:
-        on_notify(n, ev->data, ev->len);
-        break;
-    case BLELINK_EV_WRITE_FAILED:
-        set_status(n, n->state, "write failed: %s", ev->msg);
-        break;
-    default:
-        break;
+    case BLELINK_EV_NOTIFY:       on_notify(n, ev->data, ev->len); break;
+    case BLELINK_EV_WRITE_FAILED: set_status(n, n->state, "write failed: %s", ev->msg); break;
+    default:                      break;
     }
     return true;
 }
 
-void jcl_node_tick(jcl_node_t *n, double now)
-{
-    s_now = now;
+void jcl_node_tick(jcl_node_t *n, double now) {
+    s_now               = now;
     jcl_node_req_t **pp = &n->pending;
     while (*pp) {
         jcl_node_req_t *r = *pp;
@@ -471,7 +435,7 @@ void jcl_node_tick(jcl_node_t *n, double now)
             r->deadline = now + RPC_TIMEOUT_S;
         }
         if (now > r->deadline) {
-            *pp = r->next;
+            *pp        = r->next;
             cJSON *err = cJSON_CreateObject();
             cJSON_AddNumberToObject(err, "code", -2);
             cJSON_AddStringToObject(err, "msg", "timeout");

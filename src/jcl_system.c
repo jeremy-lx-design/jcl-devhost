@@ -25,8 +25,7 @@
 #endif
 #endif
 
-bool jcl_os_random(void *buf, int n)
-{
+bool jcl_os_random(void *buf, int n) {
 #ifdef _WIN32
     return BCryptGenRandom(NULL, buf, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
 #elif defined(__APPLE__)
@@ -37,23 +36,18 @@ bool jcl_os_random(void *buf, int n)
 #endif
 }
 
-static void config_dir(char *out, size_t cap)
-{
-    jcl_config_dir(out, cap);
-}
+static void config_dir(char *out, size_t cap) { jcl_config_dir(out, cap); }
 
-void jcl_system_key_hex(const jcl_system_t *s, char out[2 * JCL_SYSTEM_KEY_LEN + 1])
-{
+void        jcl_system_key_hex(const jcl_system_t *s, char out[2 * JCL_SYSTEM_KEY_LEN + 1]) {
     static const char h[] = "0123456789abcdef";
     for (int i = 0; i < JCL_SYSTEM_KEY_LEN; i++) {
-        out[2 * i] = h[s->key[i] >> 4];
+        out[2 * i]     = h[s->key[i] >> 4];
         out[2 * i + 1] = h[s->key[i] & 0xf];
     }
     out[2 * JCL_SYSTEM_KEY_LEN] = '\0';
 }
 
-static bool parse_key(const char *hex, uint8_t *key)
-{
+static bool parse_key(const char *hex, uint8_t *key) {
     if (!hex || strlen(hex) != 2 * JCL_SYSTEM_KEY_LEN) {
         return false;
     }
@@ -67,8 +61,7 @@ static bool parse_key(const char *hex, uint8_t *key)
     return true;
 }
 
-static bool valid_id(const char *id)
-{
+static bool valid_id(const char *id) {
     size_t n = strlen(id);
     if (n == 0 || n >= JCL_SYSTEM_ID_MAX) {
         return false;
@@ -81,15 +74,11 @@ static bool valid_id(const char *id)
     return true;
 }
 
-bool jcl_system_net_ready(const jcl_system_t *s)
-{
-    return s->net.ssid[0] && s->net.mqtt_uri[0];
-}
+bool   jcl_system_net_ready(const jcl_system_t *s) { return s->net.ssid[0] && s->net.mqtt_uri[0]; }
 
-cJSON *jcl_system_net_params(const jcl_system_t *s)
-{
+cJSON *jcl_system_net_params(const jcl_system_t *s) {
     const jcl_sys_net_t *n = &s->net;
-    cJSON *p = cJSON_CreateObject();
+    cJSON               *p = cJSON_CreateObject();
     cJSON_AddBoolToObject(p, "net.custom", false);
     cJSON_AddStringToObject(p, "wifi.ssid", n->ssid);
     cJSON_AddStringToObject(p, "wifi.pass", n->pass);
@@ -101,11 +90,12 @@ cJSON *jcl_system_net_params(const jcl_system_t *s)
     return p;
 }
 
-#define NET_FIELDS(X) X(ssid, "wifi_ssid") X(pass, "wifi_pass") X(mqtt_uri, "mqtt_uri") \
-    X(mqtt_user, "mqtt_user") X(mqtt_pass, "mqtt_pass") X(mqtt_prefix, "mqtt_prefix") X(ntp, "ntp")
+#define NET_FIELDS(X)                                                                                \
+    X(ssid, "wifi_ssid")                                                                             \
+    X(pass, "wifi_pass") X(mqtt_uri, "mqtt_uri") X(mqtt_user, "mqtt_user") X(mqtt_pass, "mqtt_pass") \
+        X(mqtt_prefix, "mqtt_prefix") X(ntp, "ntp")
 
-static bool save(jcl_system_t *s, char *msg, int cap)
-{
+static bool save(jcl_system_t *s, char *msg, int cap) {
     char dir[480];
     config_dir(dir, sizeof(dir));
     MKDIR(dir); /* ok if it exists */
@@ -137,8 +127,7 @@ static bool save(jcl_system_t *s, char *msg, int cap)
     return true;
 }
 
-bool jcl_system_load_or_create(jcl_system_t *s, char *msg, int cap)
-{
+bool jcl_system_load_or_create(jcl_system_t *s, char *msg, int cap) {
     char dir[480];
     config_dir(dir, sizeof(dir));
 #ifdef _WIN32
@@ -149,21 +138,24 @@ bool jcl_system_load_or_create(jcl_system_t *s, char *msg, int cap)
 
     FILE *f = fopen(s->path, "rb");
     if (f) {
-        char buf[4096];
+        char   buf[4096];
         size_t n = fread(buf, 1, sizeof(buf) - 1, f);
         fclose(f);
-        buf[n] = '\0';
-        cJSON *o = cJSON_Parse(buf);
-        const cJSON *id = cJSON_GetObjectItemCaseSensitive(o, "system_id");
+        buf[n]           = '\0';
+        cJSON       *o   = cJSON_Parse(buf);
+        const cJSON *id  = cJSON_GetObjectItemCaseSensitive(o, "system_id");
         const cJSON *key = cJSON_GetObjectItemCaseSensitive(o, "key");
-        bool ok = cJSON_IsString(id) && valid_id(id->valuestring) && cJSON_IsString(key) &&
+        bool         ok  = cJSON_IsString(id) && valid_id(id->valuestring) && cJSON_IsString(key) &&
                   parse_key(key->valuestring, s->key);
         if (ok) {
             snprintf(s->id, sizeof(s->id), "%s", id->valuestring);
             const cJSON *net = cJSON_GetObjectItemCaseSensitive(o, "network");
             memset(&s->net, 0, sizeof(s->net));
-#define GET(f, k) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(net, k); \
-                    if (cJSON_IsString(v)) snprintf(s->net.f, sizeof(s->net.f), "%s", v->valuestring); }
+#define GET(f, k)                                                                          \
+    {                                                                                      \
+        const cJSON *v = cJSON_GetObjectItemCaseSensitive(net, k);                         \
+        if (cJSON_IsString(v)) snprintf(s->net.f, sizeof(s->net.f), "%s", v->valuestring); \
+    }
             NET_FIELDS(GET)
 #undef GET
         }
@@ -185,13 +177,9 @@ bool jcl_system_load_or_create(jcl_system_t *s, char *msg, int cap)
     return save(s, msg, cap);
 }
 
-bool jcl_system_save(jcl_system_t *s, char *msg, int cap)
-{
-    return save(s, msg, cap);
-}
+bool jcl_system_save(jcl_system_t *s, char *msg, int cap) { return save(s, msg, cap); }
 
-bool jcl_system_import(jcl_system_t *s, const char *id, const char *key_hex, char *msg, int cap)
-{
+bool jcl_system_import(jcl_system_t *s, const char *id, const char *key_hex, char *msg, int cap) {
     jcl_system_t n = *s;
     if (!valid_id(id)) {
         snprintf(msg, cap, "system id: 1-16 chars of [0-9a-z-]");
