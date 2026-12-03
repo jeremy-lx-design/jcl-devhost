@@ -13,6 +13,13 @@ endforeach()
 add_library(jcl_devhost STATIC src/jcl_node.c src/jcl_system.c src/jcl_paths.c)
 target_include_directories(jcl_devhost PUBLIC include)
 target_link_libraries(jcl_devhost PUBLIC jcl_blelink jcl_mqtt jcl_devrpc_host cjson)
+# Boards on USB (jcl_flash.h): Windows, with esp-serial-flasher's "flasher"
+# target (PORT=WINDOWS) added first.
+if(WIN32 AND TARGET flasher)
+    target_sources(jcl_devhost PRIVATE src/jcl_flash.c src/jcl_usb_win.c)
+    target_link_libraries(jcl_devhost PUBLIC flasher)
+    target_compile_definitions(jcl_devhost PUBLIC JCL_DEVHOST_FLASH=1)
+endif()
 if(WIN32)
     target_link_libraries(jcl_devhost PUBLIC bcrypt)
     target_compile_definitions(jcl_devhost PRIVATE _CRT_SECURE_NO_WARNINGS)
